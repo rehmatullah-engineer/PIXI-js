@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <script src="https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.js"></script>
+
+    <title>Brave Night</title>
+</head>
+
+<body>
+
+<script>
+
+    document.body.style.margin = '0px';
+    document.body.style.padding = '0px';
+    document.body.style.overflow = 'hidden';
+
+
+    const app = new PIXI.Application();
+
+    app.init({
+        antialias: true,
+        resizeTo: window,
+        backgroundColor: 0x1099bb
+    }).then(async () => {
+
+        document.body.appendChild(app.canvas);
+
+        const texture = await PIXI.Assets.load('assets/knight.jpg');
+
+        const knight = new PIXI.Sprite(texture);
+
+        knight.anchor.set(0.5);
+        knight.scale.set(0.3);
+
+      knight.x = app.screen.width / 2;
+knight.y = app.screen.height - knight.height / 2;
+
+        app.stage.addChild(knight);
+    });
+</script>
+
+</body>
+</html>
