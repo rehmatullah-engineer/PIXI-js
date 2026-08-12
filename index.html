@@ -7,17 +7,38 @@
 
     <script src="https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.js"></script>
 
-    <title>Brave Night</title>
+    <title>Brave Knight</title>
 </head>
 
 <body>
 
 <script>
 
-    document.body.style.margin = '0px';
-    document.body.style.padding = '0px';
-    document.body.style.overflow = 'hidden';
+    // =========================
+    // PAGE SETTINGS
+    // =========================
 
+    document.body.style.margin = "0";
+    document.body.style.padding = "0";
+    document.body.style.overflow = "hidden";
+    document.body.style.background = "#0b1220";
+
+
+    // =========================
+    // GLOBAL GAME STATE
+    // =========================
+
+    let score = 0;
+    let gameOver = false;
+    let survivalTime = 0;   // seconds survived
+    let won = false;
+
+    const WIN_TIME = 30;    // survive this many seconds to win
+
+
+    // =========================
+    // PIXI APPLICATION
+    // =========================
 
     const app = new PIXI.Application();
 
@@ -27,21 +48,315 @@
         backgroundColor: 0x1099bb
     }).then(async () => {
 
+        // Add Pixi canvas to page
         document.body.appendChild(app.canvas);
 
-        const texture = await PIXI.Assets.load('assets/knight.jpg');
 
-        const knight = new PIXI.Sprite(texture);
+        // =========================
+        // BACKGROUND (simple sky gradient feel)
+        // =========================
 
-        knight.anchor.set(0.5);
-        knight.scale.set(0.3);
+        const bg = new PIXI.Graphics();
+        bg.rect(0, 0, app.screen.width, app.screen.height).fill(0x1099bb);
+        app.stage.addChildAt(bg, 0);
 
-      knight.x = app.screen.width / 2;
-knight.y = app.screen.height - knight.height / 2;
+
+        // =========================
+        // KNIGHT
+        // (drawn with Graphics since no image assets are
+        // available - this avoids failed asset loads)
+        // =========================
+
+        function drawKnight() {
+            const g = new PIXI.Graphics();
+            // body
+            g.roundRect(-20, -30, 40, 60, 8).fill(0x2c3e50);
+            // head
+            g.circle(0, -40, 14).fill(0xf1c27d);
+            // sword
+            g.rect(18, -10, 6, 40).fill(0xcccccc);
+            return g;
+        }
+
+        const knight = drawKnight();
+
+        knight.knightWidth = 40;
+        knight.knightHeight = 90;
+
+        knight.x = app.screen.width / 2;
+        knight.y = app.screen.height - 80;
 
         app.stage.addChild(knight);
+
+
+        // =========================
+        // KNIGHT KEYBOARD CONTROL
+        // =========================
+
+        const keys = {};
+
+        window.addEventListener("keydown", (event) => {
+            keys[event.key] = true;
+        });
+
+        window.addEventListener("keyup", (event) => {
+            keys[event.key] = false;
+        });
+
+
+        // =========================
+        // ROCKS ARRAY
+        // =========================
+
+        const rocks = [];
+
+
+        // =========================
+        // CREATE ROCK
+        // (drawn with Graphics for the same reason as the knight)
+        // =========================
+
+        function createRock() {
+
+            const radius = 18 + Math.random() * 14;
+
+            const rock = new PIXI.Graphics();
+            rock.circle(0, 0, radius).fill(0x6b4c3a);
+            rock.circle(0, 0, radius).stroke({ width: 3, color: 0x3e2c22 });
+
+            rock.rockRadius = radius;
+
+            // Random X position
+            rock.x = Math.random() * app.screen.width;
+
+            // Start from top
+            rock.y = -50;
+
+            // Falling speed (a bit of variety)
+            rock.speed = 2 + Math.random() * 3;
+
+            // Add rock to stage
+            app.stage.addChild(rock);
+
+            // Add rock to array
+            rocks.push(rock);
+
+        }
+
+
+        // =========================
+        // CREATE FIRST ROCK
+        // =========================
+
+        createRock();
+
+
+        // =========================
+        // CREATE ROCK EVERY 1 SECOND
+        // =========================
+
+        let spawnInterval = setInterval(() => {
+            if (!gameOver) {
+                createRock();
+            }
+        }, 1000);
+
+
+        // =========================
+        // SCORE TEXT
+        // =========================
+
+        const scoreText = new PIXI.Text({
+            text: "Score: 0",
+            style: {
+                fontFamily: "Arial",
+                fontSize: 24,
+                fill: 0xffffff,
+                fontWeight: "bold"
+            }
+        });
+        scoreText.x = 16;
+        scoreText.y = 16;
+        app.stage.addChild(scoreText);
+
+
+        // =========================
+        // TIME TEXT (survival timer)
+        // =========================
+
+        const timeText = new PIXI.Text({
+            text: "Time: 0s",
+            style: {
+                fontFamily: "Arial",
+                fontSize: 24,
+                fill: 0xffffff,
+                fontWeight: "bold"
+            }
+        });
+        timeText.x = 16;
+        timeText.y = 48;
+        app.stage.addChild(timeText);
+
+
+        // =========================
+        // GAME OVER TEXT (hidden until needed)
+        // shown for BOTH win and lose, message changes
+        // =========================
+
+        const gameOverText = new PIXI.Text({
+            text: "Game Over\nPress R to restart",
+            style: {
+                fontFamily: "Arial",
+                fontSize: 48,
+                fill: 0xffffff,
+                fontWeight: "bold",
+                align: "center"
+            }
+        });
+        gameOverText.anchor.set(0.5);
+        gameOverText.x = app.screen.width / 2;
+        gameOverText.y = app.screen.height / 2;
+        gameOverText.visible = false;
+        app.stage.addChild(gameOverText);
+
+
+        // =========================
+        // COLLISION CHECK (circle vs rectangle, simplified with radii)
+        // =========================
+
+        function hitTestKnightRock(knight, rock) {
+            const dx = knight.x - rock.x;
+            const dy = (knight.y - 15) - rock.y; // knight's rough center
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const knightRadius = knight.knightWidth / 2;
+            return distance < knightRadius + rock.rockRadius * 0.8;
+        }
+
+
+        // =========================
+        // RESET GAME
+        // =========================
+
+        function resetGame() {
+            score = 0;
+            gameOver = false;
+            won = false;
+            survivalTime = 0;
+            scoreText.text = "Score: 0";
+            timeText.text = "Time: 0s";
+            gameOverText.visible = false;
+            gameOverText.style.fill = 0xffffff;
+
+            rocks.forEach((rock) => app.stage.removeChild(rock));
+            rocks.length = 0;
+
+            knight.x = app.screen.width / 2;
+            knight.y = app.screen.height - 80;
+
+            // Restart rock spawning in case it was stopped (e.g. after a win)
+            clearInterval(spawnInterval);
+            spawnInterval = setInterval(() => {
+                if (!gameOver) {
+                    createRock();
+                }
+            }, 1000);
+        }
+
+        window.addEventListener("keydown", (event) => {
+            if (gameOver && (event.key === "r" || event.key === "R")) {
+                resetGame();
+            }
+        });
+
+
+        // =========================
+        // GAME LOOP
+        // =========================
+
+        app.ticker.add((ticker) => {
+
+            if (gameOver) return;
+
+            // =========================
+            // SURVIVAL TIMER
+            // =========================
+
+            survivalTime += ticker.deltaMS / 1000;
+            timeText.text = "Time: " + Math.floor(survivalTime) + "s";
+
+            // WIN condition: survive long enough
+            if (survivalTime >= WIN_TIME) {
+                gameOver = true;
+                won = true;
+
+                gameOverText.text = "You Win!\nSurvived " + WIN_TIME + "s\nPress R to restart";
+                gameOverText.style.fill = 0x2ecc71; // green for win
+                gameOverText.visible = true;
+
+                clearInterval(spawnInterval);
+                return;
+            }
+
+            // Move knight based on held keys
+            const speed = 6;
+
+            if (keys["ArrowLeft"]) {
+                knight.x -= speed;
+            }
+
+            if (keys["ArrowRight"]) {
+                knight.x += speed;
+            }
+
+            // Keep knight within screen bounds
+            const halfWidth = knight.knightWidth / 2;
+            knight.x = Math.max(halfWidth, Math.min(app.screen.width - halfWidth, knight.x));
+
+            // Move rocks down, check collisions, remove off-screen rocks
+            for (let i = rocks.length - 1; i >= 0; i--) {
+
+                const rock = rocks[i];
+                rock.y += rock.speed;
+
+                // LOSE condition: hit by a rock
+                if (hitTestKnightRock(knight, rock)) {
+                    gameOver = true;
+                    won = false;
+
+                    gameOverText.text = "You Lose!\nSurvived " + Math.floor(survivalTime) + "s\nPress R to restart";
+                    gameOverText.style.fill = 0xe74c3c; // red for lose
+                    gameOverText.visible = true;
+                    return;
+                }
+
+                // Rock passed the bottom of the screen safely
+                if (rock.y > app.screen.height + 60) {
+                    app.stage.removeChild(rock);
+                    rocks.splice(i, 1);
+
+                    score += 1;
+                    scoreText.text = "Score: " + score;
+                }
+            }
+
+        });
+
+
+        // =========================
+        // KEEP EVERYTHING POSITIONED ON RESIZE
+        // =========================
+
+        window.addEventListener("resize", () => {
+            bg.clear();
+            bg.rect(0, 0, app.screen.width, app.screen.height).fill(0x1099bb);
+            gameOverText.x = app.screen.width / 2;
+            gameOverText.y = app.screen.height / 2;
+        });
+
     });
+
 </script>
 
 </body>
+
 </html>
